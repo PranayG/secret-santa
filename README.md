@@ -19,11 +19,13 @@ Static site (GitHub Pages) + Firebase Firestore for shared state. Draw results a
 4. After a minute your link appears: `https://<your-username>.github.io/secret-santa/`
 
 ### 3. Play
-- Organizer: open `https://<your-username>.github.io/secret-santa/#organizer` once, enter the six names and mark the two couples. Bookmark that link: the `#organizer` part also shows a "Start a new game" button at the bottom.
-- Everyone else (and you, as a player): open the link without `#organizer`, pick your name, copy the secret phrase, type it back to confirm, add three wishes.
-- When all six have joined, the draw runs by itself. Then everyone reopens the link, enters their phrase and taps an ornament.
+- Organizer: open `https://<your-username>.github.io/secret-santa/#organizer`, enter the six names and mark the two couples, then click Save. The page shows six private player links. Send each person only their own link (including yourself).
+- Players: open your personal link, copy the secret phrase, type it back to confirm, add three wishes. Next time, open the same link and enter your phrase.
+- When all six have joined, the draw runs by itself. Then everyone reopens their link, enters their phrase and taps an ornament.
+- Bookmark the `#organizer` link. It lists the links again (in the same browser) and has the "Start a new game" button.
 
 ## Good to know
+- Each link carries a random token and only its hash is stored, so a friend cannot guess or read someone else's link. You, as organizer, hold all six links, so do not open a friend's link before they join.
 - A lost phrase cannot be recovered. The organizer's "Start a new game" wipes everyone's joins and draws.
 - Wish lists are stored as plain text in Firestore, but the app only shows a list to the person who drew it. The draw itself is encrypted.
 - Whoever joins last has the pairs in their browser memory for a moment while the draw is made, and nothing displays them. If you want to be sure you cannot see them, join before the last person.
