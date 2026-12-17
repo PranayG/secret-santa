@@ -246,7 +246,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
   }
   function makePairs() {
     var partner = {};
-    (S.cfg.couples || []).forEach(function (c) { partner[c[0]] = c[1]; partner[c[1]] = c[0]; });
+    var cps = S.cfg.couples || []; (Array.isArray(cps) ? cps : [cps.a, cps.b]).forEach(function (c) { partner[c[0]] = c[1]; partner[c[1]] = c[0]; });
     for (var tries = 0; tries < 20000; tries++) {
       var t = []; for (var i = 0; i < N; i++) t.push(i);
       for (var j = N - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var x = t[j]; t[j] = t[k]; t[k] = x; }
@@ -384,7 +384,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
       if (lower.some(function (x, i) { return lower.indexOf(x) !== i; })) { errEl.textContent = "Each name must be different."; return; }
       if (A.length !== 2 || B.length !== 2) { errEl.textContent = "Put exactly two people in Couple A and two in Couple B."; return; }
       btn.disabled = true; errEl.textContent = "";
-      S.db.doc("game/config").set({ names: nm, couples: [A, B] }).catch(function () { btn.disabled = false; errEl.textContent = "Could not save. Try again."; });
+      Promise.resolve().then(function () { return S.db.doc("game/config").set({ names: nm, couples: { a: A, b: B } }); }).catch(function () { btn.disabled = false; errEl.textContent = "Could not save. Try again."; });
     } });
     return h("div", { class: "card stack" },
       h("h1", { text: "Set up the game" }),

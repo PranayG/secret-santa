@@ -14,8 +14,8 @@
         return {
           path: path,
           get: function () { return ref.get().then(wrapDoc); },
-          set: function (d) { return ref.set(d); },
-          update: function (d) { return ref.update(d); },
+          set: function (d) { try { return ref.set(d); } catch (e) { return Promise.reject(e); } },
+          update: function (d) { try { return ref.update(d); } catch (e) { return Promise.reject(e); } },
           delete: function () { return ref.delete(); },
           acquire: function (o) {
             return fs.runTransaction(function (tx) {
