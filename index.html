@@ -79,6 +79,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
   transition: border-color .15s, background .15s;
 }
 .who button:hover { border-color: var(--gold); background: rgba(255, 217, 138, 0.07); }
+.linkrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; background: rgba(7, 16, 12, 0.55); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.linkrow > span:first-child { overflow-wrap: anywhere; }
+.linkrow .btn { grid-column: 1; }
+.linkrow a.chip { justify-self: end; text-decoration: none; color: var(--gold); }
 .chip { font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .chip.on { color: #0b1612; background: var(--gold); border-color: var(--gold); }
 .setup-row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; }
@@ -173,7 +177,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
     isOwner: false, canWrite: null,
     me: null, priv: null, target: null, decrypting: false, ornament: null, picking: null, revealOpen: false,
     assigning: false, assignScheduled: false, justRegistered: false, holder: Math.random().toString(36).slice(2),
-    resetAsk: false
+    resetAsk: false, tokenHash: null
   };
   var shown = null;
 
@@ -205,6 +209,22 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
   }
   function b64(buf) { var a = new Uint8Array(buf), t = ""; for (var i = 0; i < a.length; i++) t += String.fromCharCode(a[i]); return btoa(t); }
   function unb64(t) { var r = atob(t), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+  function sha256hex(str) { return crypto.subtle.digest("SHA-256", enc.encode(str)).then(hex); }
+  function newToken() { return hex(crypto.getRandomValues(new Uint8Array(16))); }
+  function readHash() {
+    S.isOwner = /organizer/.test(location.hash);
+    S.me = null; S.priv = null; S.target = null; S.ornament = null; S.revealOpen = false; S.justRegistered = false; S.phrase = null; S.tokenHash = null;
+    var m = /[#&]p=([0-9a-f]{32})/.exec(location.hash || "");
+    if (m) sha256hex(m[1]).then(function (hh) { S.tokenHash = hh; render(); });
+    else render();
+  }
+  function resolveMe() {
+    if (!S.tokenHash) return;
+    var i = S.cfg && S.cfg.tokens ? S.cfg.tokens.indexOf(S.tokenHash) : -1;
+    var m = i >= 0 ? i : null;
+    if (m !== S.me) { S.me = m; S.priv = null; S.target = null; S.ornament = null; S.revealOpen = false; S.phrase = null; }
+  }
   function pid(i) { return "p" + i; }
   function names() { return S.cfg ? S.cfg.names : []; }
   function joinedCount() { var c = 0; for (var i = 0; i < N; i++) if (S.players[pid(i)] && S.players[pid(i)].pub) c++; return c; }
@@ -384,12 +404,53 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
       if (lower.some(function (x, i) { return lower.indexOf(x) !== i; })) { errEl.textContent = "Each name must be different."; return; }
       if (A.length !== 2 || B.length !== 2) { errEl.textContent = "Put exactly two people in Couple A and two in Couple B."; return; }
       btn.disabled = true; errEl.textContent = "";
-      Promise.resolve().then(function () { return S.db.doc("game/config").set({ names: nm, couples: { a: A, b: B } }); }).catch(function () { btn.disabled = false; errEl.textContent = "Could not save. Try again."; });
+      var toks = []; for (var q = 0; q < N; q++) toks.push(newToken());
+      try { localStorage.setItem("santa-links-v1", JSON.stringify(toks)); } catch (e) {}
+      Promise.all(toks.map(sha256hex)).then(function (hs) {
+        return S.db.doc("game/config").set({ names: nm, couples: { a: A, b: B }, tokens: hs });
+      }).catch(function () {
+        try { localStorage.removeItem("santa-links-v1"); } catch (e) {} btn.disabled = false; errEl.textContent = "Could not save. Try again."; });
     } });
     return h("div", { class: "card stack" },
       h("h1", { text: "Set up the game" }),
       h("p", { class: "lede", text: "Add the six players and mark the two couples. Couples will never draw each other. You will not see who draws whom." }),
       rows, errEl, btn);
+  }
+  function sNeedLink() {
+    return h("div", { class: "card" }, h("h2", { text: "Use your personal link" }),
+      h("p", { text: "Every player has their own private link. Open the one the organizer sent you." }));
+  }
+  function sBadLink() {
+    return h("div", { class: "card" }, h("h2", { text: "This link is not valid" }),
+      h("p", { text: "It may be mistyped, or the organizer started a new game. Ask the organizer for your link again." }));
+  }
+  function sLinks() {
+    var toks = null;
+    try { toks = JSON.parse(localStorage.getItem("santa-links-v1") || "null"); } catch (e) {}
+    var card = h("div", { class: "card" }, h("h1", { text: "Player links" }));
+    if (!toks || toks.length !== N) {
+      card.appendChild(h("p", { class: "lede", text: "The links were made in a different browser, so they cannot be shown here. Open the organizer link in that browser, or start a new game below." }));
+      return card;
+    }
+    card.appendChild(h("p", { class: "lede", text: "Send each person only their own link, privately. Anyone holding a link can act as that player, so do not post them in a group chat." }));
+    var base = location.origin + location.pathname;
+    var list = h("div", { class: "who" });
+    names().forEach(function (n, i) {
+      var link = base + "#p=" + toks[i];
+      var joined = S.players[pid(i)] && S.players[pid(i)].pub;
+      var copy = h("button", { class: "btn ghost small", text: "Copy link", onclick: function () {
+        var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy link"; }, 1500); };
+        try { navigator.clipboard.writeText(link).then(done, function () { copy.textContent = "Copy failed"; }); } catch (e) { copy.textContent = "Copy failed"; }
+      } });
+      list.appendChild(h("div", { class: "linkrow" },
+        h("span", { text: n }),
+        h("span", { class: "chip" + (joined ? " on" : ""), text: joined ? "Joined" : "Waiting" }),
+        copy,
+        h("a", { class: "chip", href: link, target: "_blank", rel: "noopener", text: "Open" })));
+    });
+    card.appendChild(list);
+    card.appendChild(h("p", { class: "note", style: "margin-top:14px", text: "Your own link is in the list. Use it to join as a player yourself." }));
+    return card;
   }
   function sWho() {
     var list = h("div", { class: "who" });
@@ -442,7 +503,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
         return S.db.doc("players/" + pid(me)).set({ name: nm, pub: id.pub, wrap: id.wrap, salt: id.salt, iv: id.iv, wishlist: wl });
       }).then(function () { S.phrase = null; }).catch(function (e) {
         S.priv = null; S.justRegistered = false; btn.disabled = false; btn.textContent = "Submit my wish list";
-        errEl.textContent = e && e.taken ? "That name has already joined. Go back and enter your secret phrase." : "Could not save. Check your access and try again.";
+        errEl.textContent = e && e.taken ? "You have already joined. Reload this page and enter your secret phrase." : "Could not save. Check your access and try again.";
       });
     } });
     var warn = S.canWrite === false ? h("p", { class: "err", text: "You have view-only access. Ask the organizer to share the page with you as a Contributor." }) : null;
@@ -458,7 +519,6 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
       f("w2", "Wish 2", "", { maxlength: 70 }),
       f("w3", "Wish 3", "", { maxlength: 70 }),
       errEl, btn,
-      h("button", { class: "btn ghost", text: "Not " + nm, onclick: function () { S.phrase = null; S.me = null; render(); } }),
       h("p", { class: "note", text: "Lose the phrase and your result is gone. Only the organizer can restart the whole game." }));
   }
   function p3() { return h("p", { class: "note", text: "Now write three things you would love to get. Your list is only shown to the person who draws you." }); }
@@ -480,8 +540,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
     return h("div", { class: "card stack" },
       h("h1", { text: "Welcome back, " + nm }),
       h("div", { class: "field" }, h("label", { "for": "pinu", text: "Your secret phrase" }), inp),
-      errEl, btn,
-      h("button", { class: "btn ghost", text: "Not " + nm, onclick: function () { S.me = null; render(); } }));
+      errEl, btn);
   }
   function sWait() {
     var c = joinedCount();
@@ -535,7 +594,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
     if (S.fatal) return "fatal";
     if (!S.cfgLoaded || !S.playersLoaded || !S.stateLoaded) return "loading";
     if (!S.cfg) return S.isOwner ? "setup" : "nosetup";
-    if (S.me == null) return "who:" + joinedSig();
+    if (S.me == null) return S.tokenHash ? (S.cfg && S.cfg.tokens ? "badlink" : "needlink") : (S.isOwner ? "links:" + joinedSig() : "needlink");
     var p = S.players[pid(S.me)];
     if (!p) return "register";
     if (!S.priv) return "pin";
@@ -566,23 +625,25 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
     paths.forEach(function (p) { chain = chain.then(function () { return S.db.doc(p).delete(); }); });
     chain.then(function () {
       S.me = null; S.priv = null; S.target = null; S.ornament = null; S.assignScheduled = false; S.justRegistered = false; S.resetAsk = false;
+      try { localStorage.removeItem("santa-links-v1"); } catch (e) {}
       render();
     });
   }
   function render() {
+    resolveMe();
     var key = route();
     lockBtn.hidden = !(S.me != null && S.priv);
     if (key === shown) return;
     shown = key;
     main.textContent = "";
     var base = key.split(":")[0];
-    var el = ({ loading: sLoading, fatal: sFatal, setup: sSetup, nosetup: sNoSetup, who: sWho, register: sRegister, pin: sPin, wait: sWait, decrypt: sDecrypt, tree: sTree, reveal: sReveal })[base]();
+    var el = ({ loading: sLoading, fatal: sFatal, setup: sSetup, nosetup: sNoSetup, who: sWho, links: sLinks, needlink: sNeedLink, badlink: sBadLink, register: sRegister, pin: sPin, wait: sWait, decrypt: sDecrypt, tree: sTree, reveal: sReveal })[base]();
     main.appendChild(el);
     renderFoot();
     ensureTarget();
   }
   lockBtn.addEventListener("click", function () {
-    S.me = null; S.priv = null; S.target = null; S.ornament = null; S.revealOpen = false; S.justRegistered = false; S.phrase = null; render();
+    S.priv = null; S.target = null; S.ornament = null; S.revealOpen = false; S.justRegistered = false; S.phrase = null; render();
   });
 
   /* ---------- snow ---------- */
@@ -598,6 +659,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
   /* ---------- boot ---------- */
   render();
   var slowTimer = setTimeout(function () { if (!S.cfgLoaded) { S.slow = true; shown = null; render(); } }, 10000);
+  window.addEventListener("hashchange", readHash);
+  (function () { var m = /[#&]p=([0-9a-f]{32})/.exec(location.hash || ""); if (m) sha256hex(m[1]).then(function (hh) { S.tokenHash = hh; render(); }); })();
   var dbp;
   try { dbp = Promise.resolve(window.SantaDB.open()); } catch (e) { dbp = Promise.reject(e); }
   dbp.then(function (db) {
