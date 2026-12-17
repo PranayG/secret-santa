@@ -1,10 +1,11 @@
 // Paste your Firebase web app settings here (Firebase console > Project settings > Your apps > Config).
 // These values are not secrets. Access is controlled by the Firestore rules in firestore.rules.
 window.FIREBASE_CONFIG = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyCqg0JZlrWxIVrHy07yoBPWMmutSXTgkAA",
+  authDomain: "secret-santa-b166b.firebaseapp.com",
+  projectId: "secret-santa-b166b",
+  storageBucket: "secret-santa-b166b.firebasestorage.app",
+  messagingSenderId: "855683142121",
+  appId: "1:855683142121:web:df93da43522dceeaadbb78",
+  measurementId: "G-77F7SG0Y7D"
 };
