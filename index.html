@@ -442,14 +442,28 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
         var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy link"; }, 1500); };
         try { navigator.clipboard.writeText(link).then(done, function () { copy.textContent = "Copy failed"; }); } catch (e) { copy.textContent = "Copy failed"; }
       } });
+      var reset = null;
+      if (joined && !S.assigned) {
+        var armed = null;
+        reset = h("button", { class: "btn ghost small", text: "Reset player", onclick: function () {
+          if (!armed) {
+            reset.textContent = "Tap again to confirm";
+            armed = setTimeout(function () { armed = null; reset.textContent = "Reset player"; }, 4000);
+            return;
+          }
+          clearTimeout(armed); armed = null; reset.disabled = true; reset.textContent = "Resetting...";
+          S.db.doc("players/" + pid(i)).delete().catch(function () { reset.disabled = false; reset.textContent = "Reset player"; });
+        } });
+      }
       list.appendChild(h("div", { class: "linkrow" },
         h("span", { text: n }),
         h("span", { class: "chip" + (joined ? " on" : ""), text: joined ? "Joined" : "Waiting" }),
-        copy,
+        h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, copy, reset),
         h("a", { class: "chip", href: link, target: "_blank", rel: "noopener", text: "Open" })));
     });
     card.appendChild(list);
     card.appendChild(h("p", { class: "note", style: "margin-top:14px", text: "Your own link is in the list. Use it to join as a player yourself." }));
+    card.appendChild(h("p", { class: "note", text: S.assigned ? "The draw is done, so single players can no longer be reset. Use Start a new game below if someone lost their phrase." : "If someone loses their phrase before the draw, tap Reset player. They rejoin with the same link and get a new phrase." }));
     return card;
   }
   function sWho() {
@@ -594,7 +608,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, .orn:focus-visi
     if (S.fatal) return "fatal";
     if (!S.cfgLoaded || !S.playersLoaded || !S.stateLoaded) return "loading";
     if (!S.cfg) return S.isOwner ? "setup" : "nosetup";
-    if (S.me == null) return S.tokenHash ? (S.cfg && S.cfg.tokens ? "badlink" : "needlink") : (S.isOwner ? "links:" + joinedSig() : "needlink");
+    if (S.me == null) return S.tokenHash ? (S.cfg && S.cfg.tokens ? "badlink" : "needlink") : (S.isOwner ? "links:" + joinedSig() + (S.assigned ? 1 : 0) : "needlink");
     var p = S.players[pid(S.me)];
     if (!p) return "register";
     if (!S.priv) return "pin";
